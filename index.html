@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grammar Quiz: Past Simple vs. Past Perfect</title>
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --success: #48bb78;
+            --error: #f56565;
+            --bg: #f7fafc;
+        }
+
+        body {
+            font-family: -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg);
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+            margin: 0;
+            touch-action: manipulation;
+        }
+
+        #quiz-container {
+            background: white;
+            width: 100%;
+            max-width: 500px;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            padding: 25px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .progress-container {
+            width: 100%;
+            height: 8px;
+            background: #edf2f7;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+
+        #progress-bar {
+            height: 100%;
+            width: 100%;
+            background: var(--primary);
+            transition: width 0.1s linear;
+        }
+
+        .question-text {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+            min-height: 60px;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 15px;
+            font-size: 1.1rem;
+            border: 2px solid #cbd5e0;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            box-sizing: border-box;
+            outline: none;
+        }
+
+        button {
+            width: 100%;
+            padding: 18px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: white;
+            background: var(--primary);
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        #feedback-flash {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 10;
+        }
+
+        .hide { display: none; }
+        
+        .result-screen h2 { font-size: 2rem; }
+        .score-box { font-size: 1.5rem; margin: 20px 0; color: var(--primary); }
+    </style>
+</head>
+<body>
+
+<div id="quiz-container">
+    <div id="feedback-flash"></div>
+    
+    <div id="game-view">
+        <div class="progress-container">
+            <div id="progress-bar"></div>
+        </div>
+        <div id="stats" style="font-size: 0.8rem; color: #718096; margin-bottom: 10px;"></div>
+        <div class="question-text" id="question">Loading...</div>
+        
+        <input type="text" id="answer-input" 
+               placeholder="Type your answer here..." 
+               autocomplete="off" 
+               autocorrect="off" 
+               autocapitalize="off" 
+               spellcheck="false">
+        
+        <button id="submit-btn">SUBMIT ANSWER</button>
+    </div>
+
+    <div id="result-view" class="hide">
+        <h2>Quiz Complete!</h2>
+        <div class="score-box" id="final-score"></div>
+        <button id="restart-btn">Try Again</button>
+    </div>
+</div>
+
+<script>
+    const questions = [
+        { q: "By the time we arrived, the film ______ (start).", a: "had started" },
+        { q: "She ______ (live) in London before she moved to Paris.", a: "had lived" },
+        { q: "When I got home, I realized I ______ (lose) my keys.", a: "had lost" },
+        { q: "Yesterday, I ______ (go) to the library.", a: "went" },
+        { q: "The sun ______ (set) before we finished our walk.", a: "had set" },
+        { q: "They ______ (eat) dinner when I called them.", a: "were eating" }, // Distractor logic
+        { q: "He ______ (be) a teacher for 10 years before he retired.", a: "had been" },
+        { q: "I ______ (see) that movie three times already.", a: "had seen" },
+        { q: "We ______ (not/know) that she was ill.", a: "did not know" },
+        { q: "After he ______ (finish) his homework, he went out.", a: "had finished" },
+        { q: "I ______ (write) the letter before he arrived.", a: "had written" },
+        { q: "She ______ (tell) me she had never been to Italy.", a: "told" },
+        { q: "The grass was yellow because it ______ (not/rain) all summer.", a: "had not rained" },
+        { q: "He ______ (arrive) late for the meeting yesterday.", a: "arrived" },
+        { q: "Everything ______ (be) white because it had snowed.", a: "was" },
+        { q: "I ______ (find) the pen I had lost the day before.", a: "found" },
+        { q: "She was tired because she ______ (study) all night.", a: "had studied" },
+        { q: "When we reached the station, the train ______ (leave).", a: "had left" },
+        { q: "I ______ (not/recognize) him at first.", a: "did not recognize" },
+        { q: "They ______ (already/leave) when I arrived.", a: "had already left" }
+    ];
+
+    let currentIdx = 0;
+    let score = 0;
+    let timer;
+    let timeLeft = 70;
+    let isLocked = false; // Double-Tap Protection
+
+    const qEl = document.getElementById('question');
+    const inputEl = document.getElementById('answer-input');
+    const submitBtn = document.getElementById('submit-btn');
+    const progressBtn = document.getElementById('progress-bar');
+    const flashEl = document.getElementById('feedback-flash');
+    const statsEl = document.getElementById('stats');
+
+    function initQuiz() {
+        currentIdx = 0;
+        score = 0;
+        isLocked = false;
+        document.getElementById('game-view').classList.remove('hide');
+        document.getElementById('result-view').classList.add('hide');
+        showQuestion();
+    }
+
+    function showQuestion() {
+        if (currentIdx >= questions.length) return showResults();
+        
+        isLocked = false;
+        inputEl.value = '';
+        inputEl.focus();
+        qEl.textContent = questions[currentIdx].q;
+        statsEl.textContent = `Question ${currentIdx + 1} of ${questions.length}`;
+        
+        startTimer();
+    }
+
+    function startTimer() {
+        clearInterval(timer);
+        timeLeft = 70;
+        updateProgressBar();
+        
+        timer = setInterval(() => {
+            timeLeft -= 0.1;
+            updateProgressBar();
+            if (timeLeft <= 0) {
+                clearInterval(timer);
+                handleAction(true); // Auto-fail on timeout
+            }
+        }, 100);
+    }
+
+    function updateProgressBar() {
+        const percentage = (timeLeft / 70) * 100;
+        progressBtn.style.width = percentage + '%';
+    }
+
+    function handleAction(isTimeout = false) {
+        if (isLocked) return; 
+        isLocked = true;
+        clearInterval(timer);
+
+        const userAnswer = inputEl.value.trim().toLowerCase();
+        const correctAnswer = questions[currentIdx].a.toLowerCase();
+        
+        const isCorrect = !isTimeout && (userAnswer === correctAnswer);
+        
+        if (isCorrect) score++;
+
+        // Visual Flash Feedback
+        flashEl.style.backgroundColor = isCorrect ? 'var(--success)' : 'var(--error)';
+        flashEl.style.opacity = '0.3';
+        
+        setTimeout(() => {
+            flashEl.style.opacity = '0';
+            currentIdx++;
+            showQuestion();
+        }, 600);
+    }
+
+    function showResults() {
+        document.getElementById('game-view').classList.add('hide');
+        document.getElementById('result-view').classList.remove('hide');
+        const percent = Math.round((score / questions.length) * 100);
+        document.getElementById('final-score').innerHTML = `
+            ${score} / ${questions.length}<br>
+            <span style="font-size: 3rem; font-weight: 800;">${percent}%</span>
+        `;
+    }
+
+    // Standard Event Listeners
+    submitBtn.addEventListener('click', () => handleAction(false));
+
+    inputEl.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') handleAction(false);
+    });
+
+    document.getElementById('restart-btn').addEventListener('click', initQuiz);
+
+    // Initialize
+    initQuiz();
+</script>
+
+</body>
+</html>
